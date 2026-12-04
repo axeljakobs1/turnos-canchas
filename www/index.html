@@ -341,9 +341,9 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
     <div class="row">
       <div class="field"><label class="label" for="rate-viernes">Fixture viernes ($ por hora)</label><input type="number" id="rate-viernes" min="0" step="0.01" placeholder="0" inputmode="decimal"></div>
       <div class="field"><label class="label" for="rate-rutina">Fixture rutina ($ por hora)</label><input type="number" id="rate-rutina" min="0" step="0.01" placeholder="0" inputmode="decimal"></div>
-      <div class="field"><label class="label" for="rate-extrarutina">Fixture eventos extra rutina ($ por hora)</label><input type="number" id="rate-extrarutina" min="0" step="0.01" placeholder="0" inputmode="decimal"></div>
       <div class="field"><label class="label" for="rate-especiales">Fixture eventos especiales ($ por hora)</label><input type="number" id="rate-especiales" min="0" step="0.01" placeholder="0" inputmode="decimal"></div>
     </div>
+    <p class="hint">En "Fixture eventos extra rutina" no hay valor por hora: el cobro se elige a mano en cada turno, por el turno completo.</p>
     <div><button class="btn primary" id="saverates" type="button">Guardar valores</button></div>
     <p class="hint">Cada fixture tiene un único valor por hora, igual para todas las sedes y todos los turnos de ese fixture. La app calcula el valor final de cada turno según su duración, y ese valor final es lo único que se muestra. Si cambiás un valor, se recalculan todos los turnos de ese fixture, también los de meses anteriores.</p>
   </div>
@@ -403,7 +403,7 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
           <button class="btn" id="copyweek">Copiar semana a la siguiente</button>
         </div>
         <p class="hint">Cada día puede tener todos los horarios que quieras. Si un turno termina después de medianoche, poné la hora de fin del día siguiente (por ejemplo, de 23:00 a 01:00): se muestra en el día en que empieza.</p>
-        <p class="hint">Cada turno de la grilla tiene su propio cupo y botones para editarlo (fecha, horario y cupo) o borrarlo. El valor por hora se define para todo el fixture en el panel "Valor por hora por fixture". En "Anotados" elegís quién ocupa cada cupo libre.</p>
+        <p class="hint">Cada turno de la grilla tiene su propio cupo y botones para editarlo (fecha, horario, cupo y, en eventos extra rutina, el cobro del turno) o borrarlo. El valor por hora se define para todo el fixture en el panel "Valor por hora por fixture". En "Anotados" elegís quién ocupa cada cupo libre.</p>
       </section>
     </div>
   </div>
@@ -470,8 +470,10 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
     return hh + " h" + (mm ? " " + mm + " min" : "");
   }
   function durationLabel(s) { return fmtMins(durMinutes(s)); }
-  // Valor final del turno = valor por hora del fixture (tipo) x duración. 0 si el fixture no tiene valor cargado.
+  // Valor final del turno = valor por hora del fixture (tipo) x duración; en "eventos extra rutina" es el monto fijo cargado en el turno. 0 si no hay valor cargado.
   function slotAmount(s) {
+    // Eventos extra rutina: el cobro es un monto fijo por turno, elegido a mano en cada uno (no depende de las horas).
+    if (s.type === "extrarutina") return Number(s.price) > 0 ? Math.round(Number(s.price) * 100) / 100 : 0;
     var r = Number(state.rates[s.type]) || 0;
     return r > 0 ? Math.round(r * durMinutes(s) / 60 * 100) / 100 : 0;
   }
@@ -835,8 +837,8 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
     var e = state.editing, n = "ed-" + s.id + "-";
     var total = h("div", { class: "amount" });
     function upd() {
-      var tmp = { type: s.type, start: e.start, end: e.end };
-      total.textContent = tmp.start && tmp.end && tmp.start !== tmp.end && slotAmount(tmp) > 0 ? "Valor final del turno: " + money(slotAmount(tmp)) : "Este fixture todavía no tiene valor por hora cargado";
+      var tmp = { type: s.type, start: e.start, end: e.end, price: parseFloat(String(e.price).replace(",", ".")) };
+      total.textContent = tmp.start && tmp.end && tmp.start !== tmp.end && slotAmount(tmp) > 0 ? "Valor final del turno: " + money(slotAmount(tmp)) : (s.type === "extrarutina" ? "Este turno todavía no tiene cobro cargado" : "Este fixture todavía no tiene valor por hora cargado");
     }
     upd();
     function field(label, key, type, extra) {
@@ -847,6 +849,7 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
     return h("div", { class: "editbox" },
       field("Fecha", "date", "date"), field("Desde", "start", "time"), field("Hasta", "end", "time"),
       field("Cupo", "cap", "number", { min: "1", max: "200" }),
+      s.type === "extrarutina" ? field("Cobro por el turno completo ($)", "price", "number", { min: "0", step: "0.01", inputmode: "decimal", placeholder: "0" }) : null,
       total,
       h("div", { class: "row" },
         h("button", { class: "btn sm primary", onclick: saveEdit }, "Guardar"),
@@ -861,7 +864,8 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
     var card = h("div", { class: "slot" + (mine ? " mine" : "") + (full ? " full" : "") + (past ? " past" : "") });
     card.appendChild(h("div", { class: "time" }, s.start + " – " + s.end));
     card.appendChild(h("div", { class: "hint" }, "Dura " + durationLabel(s) + (crossesMidnight(s) ? " · termina al día siguiente" : "")));
-    if (slotAmount(s) > 0) card.appendChild(h("div", { class: "amount" }, "Valor del turno: " + money(slotAmount(s))));
+    if (slotAmount(s) > 0) card.appendChild(h("div", { class: "amount" }, (s.type === "extrarutina" ? "Cobro del turno: " : "Valor del turno: ") + money(slotAmount(s))));
+    else if (s.type === "extrarutina" && state.admin) card.appendChild(h("div", { class: "hint" }, "Sin cobro cargado: tocá Editar para ponerlo."));
 
     var vis;
     if (s.cap <= 22) {
@@ -902,7 +906,7 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
         : h("button", { class: "btn sm", onclick: function () { state.confirmDel = s.id; render(); } }, "Borrar");
       if (state.editing && state.editing.id === s.id) card.appendChild(editForm(s));
       else card.appendChild(h("div", { class: "adminrow" }, h("label", {}, "Cupo", capIn),
-        h("button", { class: "btn sm", onclick: function () { state.editing = { id: s.id, date: s.date, start: s.start, end: s.end, cap: s.cap }; state.confirmDel = null; render(); } }, "Editar"), del));
+        h("button", { class: "btn sm", onclick: function () { state.editing = { id: s.id, date: s.date, start: s.start, end: s.end, cap: s.cap, price: s.price > 0 ? String(s.price) : "" }; state.confirmDel = null; render(); } }, "Editar"), del));
     }
     return card;
   }
@@ -941,6 +945,7 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
     var ok = allowedDays(state.type, state.venue), mode = state.type + "|" + state.venue;
     if (state.dpMode === mode) return;
     state.dpMode = mode;
+    $("trows").querySelectorAll(".pricef").forEach(function (f) { f.hidden = state.type !== "extrarutina"; });
     $("trows").querySelectorAll('[data-k="cap"]').forEach(function (inp) { inp.value = String(defaultCap(state.type, state.venue)); });
     $("dayspick").querySelectorAll("label").forEach(function (lb, i) {
       lb.hidden = !!ok && ok.indexOf(i) === -1;
@@ -969,7 +974,7 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
   function myEntry(s) { return state.reportMap[entryId(state.session, s.id)] || null; }
   // El turno con las horas reales si la persona las corrigió; si no, el horario programado.
   function effective(s, en) {
-    return { id: s.id, type: s.type, venue: s.venue, date: s.date, start: en && en.start ? en.start : s.start, end: en && en.end ? en.end : s.end };
+    return { id: s.id, type: s.type, venue: s.venue, date: s.date, start: en && en.start ? en.start : s.start, end: en && en.end ? en.end : s.end, price: s.price };
   }
   function monthItems() {
     return mySlots().filter(function (s) { return inCurMonth(s.date); }).map(function (s) { var en = myEntry(s); return { s: s, en: en, e: effective(s, en) }; });
@@ -1027,7 +1032,8 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
     var s = it.s, m = state.mineEdit, n = "me-" + s.id + "-", inputs = {};
     var total = h("div", { class: "amount" });
     function upd() {
-      if (!(Number(state.rates[s.type]) > 0)) { total.textContent = "Este fixture todavía no tiene valor por hora cargado."; return; }
+      if (s.type === "extrarutina") { total.textContent = s.price > 0 ? "Cobro fijo del turno: " + money(s.price) : "Este turno todavía no tiene cobro cargado."; return; }
+      if (!(Number(state.rates[s.type]) > 0)) { total.textContent = "Este fixture todavía no tiene valor cargado."; return; }
       total.textContent = m.start && m.end && m.start !== m.end ? "Valor con estas horas: " + money(slotAmount({ type: s.type, start: m.start, end: m.end })) : "";
     }
     function field(label, key, type, extra) {
@@ -1159,10 +1165,11 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
   }
 
   // ---- valor por hora por fixture (administrador) ----
+  var RATE_TYPES = TYPES.filter(function (t) { return t.id !== "extrarutina"; });
   function renderRates() {
     $("ratespanel").hidden = !state.admin;
     if (!state.admin) return;
-    TYPES.forEach(function (t) {
+    RATE_TYPES.forEach(function (t) {
       var inp = $("rate-" + t.id);
       if (document.activeElement === inp) return;
       var v = Number(state.rates[t.id]) || 0;
@@ -1173,14 +1180,14 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
   async function saveRates() {
     if (!state.admin) return;
     var out = {}, bad = false;
-    TYPES.forEach(function (t) {
+    RATE_TYPES.forEach(function (t) {
       var v = $("rate-" + t.id).value, r = v === "" ? 0 : parseFloat(String(v).replace(",", "."));
       if (isNaN(r) || r < 0) bad = true; else out[t.id] = Math.round(r * 100) / 100;
     });
     if (bad) return toast("Revisá los valores: no pueden ser negativos.");
     $("saverates").disabled = true;
     try {
-      for (var i = 0; i < TYPES.length; i++) await state.db.doc("rates/" + TYPES[i].id).set({ rate: out[TYPES[i].id] });
+      for (var i = 0; i < RATE_TYPES.length; i++) await state.db.doc("rates/" + RATE_TYPES[i].id).set({ rate: out[RATE_TYPES[i].id] });
       toast("Valores guardados.");
     } catch (e) { toast("No se pudieron guardar los valores."); }
     $("saverates").disabled = false;
@@ -1258,7 +1265,7 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
     });
     var tfoot = h("tfoot", {}, h("tr", {}, cell("Total"), cell(T.done + " de " + T.all), cell(fmtMins(T.mins)), cell(money(T.earned)), cell(money(T.projected)), cell(money(T.spent))));
     body.appendChild(h("div", { class: "tablewrap" }, h("table", { class: "liqtable" }, thead, tbody, tfoot)));
-    if (noValue) body.appendChild(h("p", { class: "hint" }, noValue + (noValue === 1 ? " turno del mes no suma porque su fixture no tiene valor por hora cargado." : " turnos del mes no suman porque su fixture no tiene valor por hora cargado.")));
+    if (noValue) body.appendChild(h("p", { class: "hint" }, noValue + (noValue === 1 ? " turno del mes no suma porque su fixture no tiene valor cargado." : " turnos del mes no suman porque su fixture no tiene valor cargado.")));
 
     body.appendChild(h("div", { class: "label" }, "Detalle por persona"));
     var list = h("div", { class: "accbody" });
@@ -1370,7 +1377,7 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
     st.appendChild(statTile("Total hasta hoy", money(earned + spent), "Horas + gastos extra"));
     st.appendChild(statTile("Previsto a fin de mes", money(projected + spent), "Incluye los turnos que faltan"));
     d.appendChild(st);
-    if (noValue) d.appendChild(h("p", { class: "hint" }, noValue + (noValue === 1 ? " horario no suma porque su fixture no tiene valor por hora cargado." : " horarios no suman porque su fixture no tiene valor por hora cargado.")));
+    if (noValue) d.appendChild(h("p", { class: "hint" }, noValue + (noValue === 1 ? " horario no suma porque su fixture no tiene valor cargado." : " horarios no suman porque su fixture no tiene valor cargado.")));
 
     // por fixture
     function cell(txt, tag) { return h(tag || "td", {}, txt); }
@@ -1711,13 +1718,17 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
     if (e.start === e.end) return toast("El inicio y el fin no pueden ser iguales.");
     if (!cap || cap < 1) return toast("El cupo tiene que ser de al menos 1.");
     cap = Math.min(200, cap);
+    var price = 0;
+    if (s.type === "extrarutina") { price = e.price === "" || e.price == null ? 0 : parseFloat(String(e.price).replace(",", ".")); if (isNaN(price) || price < 0) return toast("El cobro del turno no puede ser negativo."); price = Math.round(price * 100) / 100; }
     if (sameSlot(s.type, s.venue, e.date, e.start, e.end, s.id)) return toast("Ya hay un turno con ese día y horario en esta sede.");
     var taken = takenCount(s, attendees());
     var inWeek = e.date >= iso(state.week) && e.date <= iso(addDays(state.week, 6));
     try {
       var antes = slotDesc(s);
-      await state.db.doc("slots/" + s.id).update({ date: e.date, start: e.start, end: e.end, cap: cap });
-      logAudit(state.session + " editó el turno: " + antes + " → " + e.date + " " + e.start + "–" + e.end + ", cupo " + cap);
+      var upd = { date: e.date, start: e.start, end: e.end, cap: cap };
+      if (s.type === "extrarutina") upd.price = price;
+      await state.db.doc("slots/" + s.id).update(upd);
+      logAudit(state.session + " editó el turno: " + antes + " → " + e.date + " " + e.start + "–" + e.end + ", cupo " + cap + (s.type === "extrarutina" ? ", cobro " + money(price) : ""));
       state.editing = null;
       toast(cap < taken ? "Turno guardado. El cupo es menor que los anotados; no se quitó a nadie." : "Turno guardado. Los anotados se mantienen." + (inWeek ? "" : " Ahora está en otra semana."));
       render();
@@ -1732,6 +1743,7 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
       h("div", { class: "field" }, h("label", { class: "label", for: "ts" + n }, "Desde"), h("input", { type: "time", id: "ts" + n, "data-k": "start", value: start })),
       h("div", { class: "field" }, h("label", { class: "label", for: "te" + n }, "Hasta"), h("input", { type: "time", id: "te" + n, "data-k": "end", value: end })),
       h("div", { class: "field" }, h("label", { class: "label", for: "tc" + n }, "Cupo"), h("input", { type: "number", id: "tc" + n, "data-k": "cap", min: "1", max: "200", value: String(cap) })),
+      h("div", { class: "field pricef", hidden: state.type === "extrarutina" ? null : true }, h("label", { class: "label", for: "tp" + n }, "Cobro del turno ($)"), h("input", { type: "number", id: "tp" + n, "data-k": "price", min: "0", step: "0.01", inputmode: "decimal", placeholder: "0" })),
       del));
     return row;
   }
@@ -1749,9 +1761,10 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
     var ok = true;
     $("trows").querySelectorAll(".trow").forEach(function (r) {
       var start = r.querySelector('[data-k="start"]').value, end = r.querySelector('[data-k="end"]').value, cap = parseInt(r.querySelector('[data-k="cap"]').value, 10);
-      if (!start || !end || end === start || !cap || cap < 1) ok = false; else ranges.push({ start: start, end: end, cap: Math.min(200, cap) });
+      var pv = r.querySelector('[data-k="price"]').value, price = pv === "" ? 0 : parseFloat(String(pv).replace(",", "."));
+      if (!start || !end || end === start || !cap || cap < 1 || isNaN(price) || price < 0) ok = false; else ranges.push({ start: start, end: end, cap: Math.min(200, cap), price: Math.round(price * 100) / 100 });
     });
-    if (!ok || !ranges.length) return toast("Revisá los horarios: el inicio y el fin no pueden ser iguales y el cupo tiene que ser de al menos 1.");
+    if (!ok || !ranges.length) return toast("Revisá los datos: el inicio y el fin no pueden ser iguales, el cupo tiene que ser de al menos 1 y el cobro no puede ser negativo.");
     $("addslots").disabled = true;
     var made = 0, skipped = 0, type = state.type, venue = state.venue;
     try {
@@ -1760,8 +1773,10 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
           var r = ranges[j], date = iso(addDays(state.week, picked[k]));
           if (sameSlot(type, venue, date, r.start, r.end)) { skipped++; continue; }
           var id = newId(type, venue, date, r.start, r.end);
-          await state.db.doc("slots/" + id).set({ type: type, venue: venue, date: date, start: r.start, end: r.end, cap: r.cap, manual: [] });
-          state.slots.push({ id: id, type: type, venue: venue, date: date, start: r.start, end: r.end, cap: r.cap, manual: [] });
+          var doc = { type: type, venue: venue, date: date, start: r.start, end: r.end, cap: r.cap, manual: [] };
+          if (type === "extrarutina") doc.price = r.price;
+          await state.db.doc("slots/" + id).set(doc);
+          state.slots.push(Object.assign({ id: id, price: doc.price || 0 }, doc));
           made++;
         }
       }
@@ -1784,8 +1799,10 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
         var s = src[k], date = iso(addDays(parse(s.date), 7));
         if (sameSlot(type, venue, date, s.start, s.end)) continue;
         var id = newId(type, venue, date, s.start, s.end);
-        await state.db.doc("slots/" + id).set({ type: type, venue: venue, date: date, start: s.start, end: s.end, cap: s.cap, manual: [] });
-        state.slots.push({ id: id, type: type, venue: venue, date: date, start: s.start, end: s.end, cap: s.cap, manual: [] });
+        var cdoc = { type: type, venue: venue, date: date, start: s.start, end: s.end, cap: s.cap, manual: [] };
+        if (type === "extrarutina") cdoc.price = s.price || 0;
+        await state.db.doc("slots/" + id).set(cdoc);
+        state.slots.push(Object.assign({ id: id, price: cdoc.price || 0 }, cdoc));
         made++;
       }
       if (made) logAudit(state.session + " copió " + made + " turnos de " + typeTitle(type) + " · " + venueName(venue) + " a la semana siguiente");
@@ -1973,7 +1990,7 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
     listen(db.collection("slots"), function (snap) {
       state.slots = snap.docs.map(function (d) {
         var x = d.data() || {};
-        return { id: d.id, type: x.type || "rutina", venue: x.venue, date: x.date, start: x.start, end: x.end, cap: Number(x.cap) || 1, manual: Array.isArray(x.manual) ? x.manual : [] };
+        return { id: d.id, type: x.type || "rutina", venue: x.venue, date: x.date, start: x.start, end: x.end, cap: Number(x.cap) || 1, price: Number(x.price) || 0, manual: Array.isArray(x.manual) ? x.manual : [] };
       });
       if (!snap.metadata.fromCache) { clearTimeout(timer); state.unreachable = false; }
       state.loaded = true; render(); syncReminders();
