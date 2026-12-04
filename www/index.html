@@ -792,19 +792,42 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
     else if (state.session && !state.uid) box.appendChild(h("div", { class: "notice" }, "Para anotarte tenés que iniciar sesión."));
   }
 
-  function nameSelect(s, i, manual, users) {
-    var cur = manual[i] || "";
-    var sel = h("select", { class: "namesel", id: "nm-" + s.id + "-" + i, "aria-label": "Nombre para el cupo " + (users + i + 1) });
+  // El desplegable ofrece las cuentas aprobadas (se suman solas al crearse y aprobarse) y los nombres de la lista sin cuenta.
+  function nameSelect(s, i, manual, usersArr) {
+    var cur = manual[i] || "", users = usersArr.length;
+    var taken = {}; usersArr.forEach(function (a) { taken[a.username] = 1; });
+    var sel = h("select", { class: "namesel", id: "nm-" + s.id + "-" + i, "aria-label": "Persona para el cupo " + (users + i + 1) });
     sel.appendChild(h("option", { value: "" }, "— Libre —"));
-    Object.keys(state.roster).map(function (id) { return { id: id, name: state.roster[id].name || "" }; })
-      .sort(function (a, b) { return a.name.localeCompare(b.name, "es"); })
-      .forEach(function (r) {
-        if (r.id !== cur && manual.indexOf(r.id) !== -1) return;
-        sel.appendChild(h("option", { value: r.id, selected: r.id === cur }, r.name));
-      });
-    if (cur && !state.roster[cur]) sel.appendChild(h("option", { value: cur, selected: true }, "Sin nombre"));
-    sel.addEventListener("change", function () { setManual(s, i, sel.value); });
+    var accts = Object.keys(state.approved).filter(function (u) { return state.userByName[u] && !taken[u]; }).sort(function (a, b) { return a.localeCompare(b, "es"); });
+    if (accts.length) {
+      var g1 = h("optgroup", { label: "Cuentas" });
+      accts.forEach(function (u) { g1.appendChild(h("option", { value: "acct:" + u }, u)); });
+      sel.appendChild(g1);
+    }
+    var names = Object.keys(state.roster).map(function (id) { return { id: id, name: state.roster[id].name || "" }; })
+      .filter(function (r) { return r.id === cur || manual.indexOf(r.id) === -1; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name, "es"); });
+    if (names.length || (cur && !state.roster[cur])) {
+      var g2 = h("optgroup", { label: "Lista de nombres" });
+      names.forEach(function (r) { g2.appendChild(h("option", { value: r.id, selected: r.id === cur }, r.name)); });
+      if (cur && !state.roster[cur]) g2.appendChild(h("option", { value: cur, selected: true }, "Sin nombre"));
+      sel.appendChild(g2);
+    }
+    sel.addEventListener("change", function () { if (sel.value.indexOf("acct:") === 0) addAccountToSlot(s, i, sel.value.slice(5)); else setManual(s, i, sel.value); });
     return h("div", { class: "spot" }, h("label", { class: "label", for: "nm-" + s.id + "-" + i }, "Cupo " + (users + i + 1)), sel);
+  }
+
+  // El administrador anota a una cuenta existente: queda como si ella misma se hubiera anotado (lo ve en "Tus turnos" y recibe el aviso de las 21:00).
+  async function addAccountToSlot(s, i, username) {
+    var uid = state.userByName[username], arr = manualOf(s).slice();
+    if (!uid || !state.approved[username]) { toast("Esa cuenta no está disponible."); render(); return; }
+    if (takenCount(s, attendees()) - (i < arr.length ? 1 : 0) >= s.cap) { toast("Ese turno ya está completo."); render(); return; }
+    try {
+      await state.db.doc("enrol/" + enrolId(s.id, uid)).set({ slotId: s.id, uid: uid, username: username, at: new Date().toISOString() });
+      if (i < arr.length) { arr.splice(i, 1); await state.db.doc("slots/" + s.id).update({ manual: arr }); }
+      logAudit(state.session + " anotó a " + username + " en: " + slotDesc(s));
+      toast("Anotaste a " + username + ".");
+    } catch (e) { toast("No se pudo anotar a esa cuenta. Revisá que las reglas de Firebase estén actualizadas."); render(); }
   }
 
   async function setManual(s, i, val) {
@@ -830,7 +853,7 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
     });
     if (state.admin) {
       var rows = Math.max(s.cap - users.length, manual.length);
-      for (var i = 0; i < rows; i++) ul.appendChild(h("li", {}, nameSelect(s, i, manual, users.length)));
+      for (var i = 0; i < rows; i++) ul.appendChild(h("li", {}, nameSelect(s, i, manual, users)));
     } else {
       manual.forEach(function (rid) { ul.appendChild(h("li", {}, h("span", {}, rosterName(rid)))); });
     }
@@ -1480,6 +1503,9 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
         : h("button", { class: "btn sm", type: "button", onclick: function () { state.confirmRoster = id; renderRoster(); } }, "Quitar");
       list.appendChild(h("div", { class: "accrow" }, h("div", { class: "field", style: "flex:1 1 180px" }, inp), act));
     });
+    var ac = Object.keys(state.approved).sort(function (a, b) { return a.localeCompare(b, "es"); });
+    if (ac.length) list.appendChild(h("div", { class: "accrow" }, h("div", { class: "who2" },
+      h("span", { class: "label" }, "Cuentas con acceso (se suman solas a las opciones)"), h("span", {}, ac.join(", ")))));
   }
 
   function dupName(name, skipId) {
@@ -1973,7 +1999,7 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
           ct[x.username] = x.email || ""; ids[x.username] = d.id;
         });
         state.accounts = acc; state.approved = ap; state.contacts = ct; state.userByName = ids;
-        state.accountsLoaded = true; state.approvedLoaded = true; renderAccounts(); renderNotices();
+        state.accountsLoaded = true; state.approvedLoaded = true; renderAccounts(); renderRoster(); renderDays(); renderNotices();
       });
     }
     listen(db.collection("reports/" + state.uid + "/entries"), function (snap) {

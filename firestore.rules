@@ -31,10 +31,17 @@ service cloud.firestore {
       allow read: if approved();
       allow create: if approved()
         && request.resource.data.keys().hasOnly(['slotId', 'uid', 'username', 'at'])
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.username == mine().username
-        && id == request.resource.data.slotId + '__' + request.auth.uid
-        && (admin() || !(get(/databases/$(db)/documents/slots/$(request.resource.data.slotId)).data.type in ['viernes', 'especiales']));
+        && id == request.resource.data.slotId + '__' + request.resource.data.uid
+        && (
+          // una persona se anota a sí misma (en viernes y especiales, solo administradores)
+          (request.resource.data.uid == request.auth.uid
+            && request.resource.data.username == mine().username
+            && (admin() || !(get(/databases/$(db)/documents/slots/$(request.resource.data.slotId)).data.type in ['viernes', 'especiales'])))
+          // un administrador anota a otra cuenta aprobada
+          || (admin()
+            && get(/databases/$(db)/documents/users/$(request.resource.data.uid)).data.username == request.resource.data.username
+            && get(/databases/$(db)/documents/users/$(request.resource.data.uid)).data.approved == true)
+        );
       allow update: if false;
       allow delete: if approved() && (resource.data.uid == request.auth.uid || admin());
     }
