@@ -84,7 +84,7 @@ header .btn.primary { background: #fff; color: var(--navy); border-color: #fff; 
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
 .choice { text-align: left; background: var(--navy); color: #fff; border: 0; border-radius: 18px; padding: 28px 24px; min-height: 176px; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; min-width: 0; box-shadow: 0 2px 0 rgba(10,33,80,.15); transition: transform .12s ease, background .12s ease; }
 .choice:hover { background: var(--navy-2); transform: translateY(-2px); }
-.choice .cname { font-family: var(--font-display); font-weight: 700; font-size: clamp(1.8rem, 3vw, var(--fs-2xl)); line-height: 1; text-transform: uppercase; overflow-wrap: anywhere; }
+.choice .cname { font-family: var(--font-display); font-weight: 700; font-size: clamp(1.6rem, 2.4vw, 2.2rem); line-height: 1; text-transform: uppercase; overflow-wrap: break-word; }
 .choice .csub { color: #cfdcf2; font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .choice.mine { background: var(--surface); color: var(--navy); border: 2px solid var(--navy); }
 .choice.mine:hover { background: var(--soft); }
@@ -204,6 +204,43 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
 .stat.big .sv { color: #fff; }
 .stat.big .label, .stat.big .ss { color: #cfdcf2; }
 
+/* Calendario semanal del inicio */
+.cal { background: var(--surface); border: 1.5px solid var(--line); border-radius: 16px; padding: 18px; display: grid; gap: 14px; }
+.calhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.calhead .caltitle { font-family: var(--font-display); font-weight: 700; font-size: var(--fs-lg); text-transform: uppercase; text-align: center; flex: 1; }
+.calgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.calgrid .dow { text-align: center; font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.cday { border: 2px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 14px; min-height: 112px; padding: 10px 8px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: 6px; text-align: left; min-width: 0; }
+.cday .dn { font-family: var(--font-display); font-weight: 700; font-size: var(--fs-xl); line-height: 1; }
+.cday .dm { font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: inherit; opacity: .8; }
+.cday .dc { font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 4px; }
+.cday.full { background: #dff3e5; border-color: #1f7a3d; color: #0f4a24; }
+.cday.part { background: #fff1b8; border-color: #b7791f; color: #6b4300; }
+.cday.empty { background: #fde4e1; border-color: #b3261e; color: #7a1610; }
+.cday.none { background: var(--bg); border-color: var(--line); color: var(--muted); }
+.cday.today { box-shadow: 0 0 0 3px var(--navy); }
+.cday.sel { outline: 3px solid var(--navy-2); outline-offset: 2px; }
+.cday:hover { filter: brightness(.97); }
+.cday .short { display: none; }
+.callegend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: var(--fs-sm); color: var(--muted); }
+.callegend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 2px solid; margin-right: 6px; vertical-align: -2px; }
+.callegend .lf { background: #dff3e5; border-color: #1f7a3d; } .callegend .lp { background: #fff1b8; border-color: #b7791f; }
+.callegend .le { background: #fde4e1; border-color: #b3261e; } .callegend .ln { background: var(--bg); border-color: var(--line); }
+.calitem { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; width: 100%; text-align: left; background: var(--bg); border: 1.5px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.calitem:hover { border-color: var(--navy-2); }
+.calitem .ci-main { font-weight: 600; }
+.calitem .ci-sub { color: var(--muted); font-size: var(--fs-sm); }
+.calitem .ci-n { font-weight: 700; font-variant-numeric: tabular-nums; }
+.calitem.full .ci-n { color: #1f7a3d; } .calitem.part .ci-n { color: #9a6200; } .calitem.empty .ci-n { color: #b3261e; }
+@media (max-width: 560px) {
+  .cal { padding: 12px; }
+  .calgrid { gap: 5px; }
+  .cday { min-height: 84px; padding: 7px 5px; border-radius: 10px; }
+  .cday .dn { font-size: var(--fs-lg); }
+  .cday .dm { display: none; }
+  .cday .dc { font-size: var(--fs-xs); }
+  .cday .long { display: none; } .cday .short { display: inline; }
+}
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--navy); color: #fff; padding: 12px 20px; border-radius: 12px; font-weight: 500; font-size: var(--fs-sm); max-width: calc(100% - 32px); z-index: 20; }
 @media (max-width: 560px) {
   header { padding: 18px 16px; }
@@ -613,6 +650,61 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
 
   function goHome() { state.type = null; state.venue = null; state.confirmDel = null; state.editing = null; render(); }
 
+  // ---- calendario semanal (inicio): todos los turnos de los 4 fixtures ----
+  // Verde: todos los turnos del día completos · Amarillo: hay anotados pero no todos están completos · Rojo: nadie anotado.
+  function calMonday() { return addDays(monday(new Date()), 7 * (state.calOff || 0)); }
+  function dayStatus(key, att) {
+    var list = state.slots.filter(function (s) { return s.date === key; });
+    var taken = 0, cap = 0, full = 0;
+    list.forEach(function (s) { var t = takenCount(s, att); taken += Math.min(t, s.cap); cap += s.cap; if (t >= s.cap) full++; });
+    var st = !list.length ? "none" : full === list.length ? "full" : taken === 0 ? "empty" : "part";
+    return { st: st, list: list, taken: taken, cap: cap, full: full };
+  }
+  function renderCal() {
+    var att = attendees(), mon = calMonday(), sun = addDays(mon, 6), todayKey = iso(new Date());
+    state.calMon = iso(monday(new Date()));
+    var box = h("div", { class: "cal" });
+    var lbl = mon.getDate() + (mon.getMonth() !== sun.getMonth() ? " " + MESES[mon.getMonth()].slice(0, 3) : "") + " – " + sun.getDate() + " " + MESES[sun.getMonth()].slice(0, 3) + " " + sun.getFullYear();
+    box.appendChild(h("div", { class: "calhead" },
+      h("button", { class: "btn sm", type: "button", "aria-label": "Semana anterior", onclick: function () { state.calOff = (state.calOff || 0) - 1; state.calDay = null; render(); } }, "←"),
+      h("div", { class: "caltitle" }, (state.calOff || 0) === 0 ? "Esta semana · " + lbl : lbl),
+      (state.calOff || 0) !== 0 ? h("button", { class: "btn sm", type: "button", onclick: function () { state.calOff = 0; state.calDay = null; render(); } }, "Hoy") : null,
+      h("button", { class: "btn sm", type: "button", "aria-label": "Semana siguiente", onclick: function () { state.calOff = (state.calOff || 0) + 1; state.calDay = null; render(); } }, "→")));
+    if (!state.loaded) { box.appendChild(h("p", { class: "hint" }, "Cargando turnos…")); return box; }
+    var grid = h("div", { class: "calgrid" });
+    DOW.forEach(function (d) { grid.appendChild(h("div", { class: "dow" }, d)); });
+    var sel = null;
+    for (var i = 0; i < 7; i++) (function (i) {
+      var d = addDays(mon, i), key = iso(d), info = dayStatus(key, att);
+      var icon = info.st === "full" ? "✓" : info.st === "part" ? "!" : info.st === "empty" ? "✕" : "";
+      var txt = info.st === "none" ? "Sin turnos" : info.taken + "/" + info.cap;
+      if (state.calDay === key) sel = { key: key, info: info };
+      grid.appendChild(h("button", { type: "button", class: "cday " + info.st + (key === todayKey ? " today" : "") + (state.calDay === key ? " sel" : ""),
+        "aria-label": longDate(key) + ": " + (info.st === "none" ? "sin turnos" : info.taken + " de " + info.cap + " lugares ocupados"),
+        onclick: function () { state.calDay = state.calDay === key ? null : key; render(); } },
+        h("span", { class: "dn" }, String(d.getDate())), h("span", { class: "dm" }, MESES[d.getMonth()].slice(0, 3)),
+        info.st === "none" ? h("span", { class: "dc" }, h("span", { class: "long" }, "Sin turnos"), h("span", { class: "short" }, "—")) : h("span", { class: "dc" }, icon + " " + txt)));
+    })(i);
+    box.appendChild(grid);
+    box.appendChild(h("div", { class: "callegend" },
+      h("span", {}, h("i", { class: "lf" }), "Completo"), h("span", {}, h("i", { class: "lp" }), "Parcial"),
+      h("span", {}, h("i", { class: "le" }), "Sin anotados"), h("span", {}, h("i", { class: "ln" }), "Sin turnos")));
+    if (sel) {
+      var det = h("div", { class: "mylist" }, h("div", { class: "label" }, longDate(sel.key)));
+      if (!sel.info.list.length) det.appendChild(h("p", { class: "hint" }, "No hay turnos cargados ese día."));
+      sel.info.list.slice().sort(function (a, b) { return a.start < b.start ? -1 : a.start > b.start ? 1 : 0; }).forEach(function (s) {
+        var t = takenCount(s, att), cls = t >= s.cap ? "full" : t === 0 ? "empty" : "part";
+        det.appendChild(h("button", { type: "button", class: "calitem " + cls, onclick: function () { state.type = s.type; state.venue = s.venue; state.week = monday(parse(s.date)); state.confirmDel = null; state.editing = null; render(); window.scrollTo(0, 0); } },
+          h("span", {}, h("span", { class: "ci-main" }, s.start + " – " + s.end + " · " + typeTitle(s.type)), h("br"), h("span", { class: "ci-sub" }, venueName(s.venue))),
+          h("span", { class: "ci-n" }, t + "/" + s.cap + (t >= s.cap ? " ✓" : ""))));
+      });
+      box.appendChild(det);
+    }
+    return box;
+  }
+  // La semana cambia sola cuando empieza un nuevo lunes.
+  setInterval(function () { if (state.calMon && state.calMon !== iso(monday(new Date())) && !state.type) render(); }, 60000);
+
   function renderStage() {
     var box = $("stage"), cr = $("crumbs");
     box.textContent = ""; cr.textContent = "";
@@ -621,6 +713,7 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
     if (!state.type) {
       box.hidden = false;
       box.appendChild(h("h2", {}, state.admin ? "¿Qué querés cargar o ver?" : "¿Qué querés ver?"));
+      box.appendChild(renderCal());
       var grid = h("div", { class: "choices" });
       TYPES.forEach(function (t) {
         grid.appendChild(h("button", { class: "choice", onclick: function () { state.type = t.id; state.venue = null; state.confirmDel = null; state.editing = null; render(); } },
