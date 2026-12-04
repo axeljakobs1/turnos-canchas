@@ -119,6 +119,9 @@ header .btn.primary { background: #fff; color: var(--navy); border-color: #fff; 
 .bar i { display: block; height: 100%; background: var(--navy-2); }
 .slot.full .bar i { background: var(--warn); }
 .slot .btn { width: 100%; }
+.snote { display: grid; gap: 2px; background: var(--soft); border-left: 4px solid var(--navy); border-radius: 8px; padding: 10px 12px; font-size: var(--fs-sm); }
+.snote .notetext { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.field.notef { flex: 1 1 100%; }
 .tag { font-size: var(--fs-sm); font-weight: 600; color: var(--navy-2); }
 .adminrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px dashed var(--line); padding-top: 10px; }
 .adminrow label { font-size: var(--fs-xs); color: var(--muted); display: flex; align-items: center; gap: 6px; }
@@ -419,6 +422,8 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
     rutina: { s1: [0, 1, 2, 3, 4], s2: [3, 5], s3: [4, 5] }   // Corrientes: lun a vie · España: jueves y sábados · Tucumán: vie y sáb · Las Cañas: todos
   };
   // Cupo predeterminado al agregar turnos: viernes en España y Las Cañas 3, en Tucumán 2; el resto 1.
+  // Fixtures con anotación del administrador en cada turno (la ven todos; solo los administradores la editan).
+  var NOTE_TYPES = ["extrarutina", "especiales"];
   var CUPO_PRED = { viernes: { s2: 3, s4: 3, s3: 2 } };
   function defaultCap(type, venue) { return (CUPO_PRED[type] || {})[venue] || 1; }
   function allowedDays(type, venue) {
@@ -846,10 +851,17 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
       inp.addEventListener("input", function () { e[key] = inp.value; upd(); });
       return h("div", { class: "field" }, h("label", { class: "label", for: n + key }, label), inp);
     }
+    function noteField() {
+      var ta = h("textarea", { id: n + "note", maxlength: "500", rows: "3", placeholder: "Ej.: llevar camisetas, cambio de lugar, aviso para el grupo…" });
+      ta.value = e.note || "";
+      ta.addEventListener("input", function () { e.note = ta.value; });
+      return h("div", { class: "field" }, h("label", { class: "label", for: n + "note" }, "Anotación del administrador (la ven todos)"), ta);
+    }
     return h("div", { class: "editbox" },
       field("Fecha", "date", "date"), field("Desde", "start", "time"), field("Hasta", "end", "time"),
       field("Cupo", "cap", "number", { min: "1", max: "200" }),
       s.type === "extrarutina" ? field("Cobro por el turno completo ($)", "price", "number", { min: "0", step: "0.01", inputmode: "decimal", placeholder: "0" }) : null,
+      NOTE_TYPES.indexOf(s.type) !== -1 ? noteField() : null,
       total,
       h("div", { class: "row" },
         h("button", { class: "btn sm primary", onclick: saveEdit }, "Guardar"),
@@ -867,6 +879,7 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
     if (slotAmount(s) > 0) card.appendChild(h("div", { class: "amount" }, (s.type === "extrarutina" ? "Cobro del turno: " : "Valor del turno: ") + money(slotAmount(s))));
     else if (s.type === "extrarutina" && state.admin) card.appendChild(h("div", { class: "hint" }, "Sin cobro cargado: tocá Editar para ponerlo."));
 
+    if (s.note) card.appendChild(h("div", { class: "snote" }, h("span", { class: "label" }, "Anotación"), h("span", { class: "notetext" }, s.note)));
     var vis;
     if (s.cap <= 22) {
       vis = h("div", { class: "dots", "aria-hidden": "true" });
@@ -906,7 +919,7 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
         : h("button", { class: "btn sm", onclick: function () { state.confirmDel = s.id; render(); } }, "Borrar");
       if (state.editing && state.editing.id === s.id) card.appendChild(editForm(s));
       else card.appendChild(h("div", { class: "adminrow" }, h("label", {}, "Cupo", capIn),
-        h("button", { class: "btn sm", onclick: function () { state.editing = { id: s.id, date: s.date, start: s.start, end: s.end, cap: s.cap, price: s.price > 0 ? String(s.price) : "" }; state.confirmDel = null; render(); } }, "Editar"), del));
+        h("button", { class: "btn sm", onclick: function () { state.editing = { id: s.id, date: s.date, start: s.start, end: s.end, cap: s.cap, price: s.price > 0 ? String(s.price) : "", note: s.note || "" }; state.confirmDel = null; render(); } }, "Editar"), del));
     }
     return card;
   }
@@ -946,6 +959,7 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
     if (state.dpMode === mode) return;
     state.dpMode = mode;
     $("trows").querySelectorAll(".pricef").forEach(function (f) { f.hidden = state.type !== "extrarutina"; });
+    $("trows").querySelectorAll(".notef").forEach(function (f) { f.hidden = NOTE_TYPES.indexOf(state.type) === -1; });
     $("trows").querySelectorAll('[data-k="cap"]').forEach(function (inp) { inp.value = String(defaultCap(state.type, state.venue)); });
     $("dayspick").querySelectorAll("label").forEach(function (lb, i) {
       lb.hidden = !!ok && ok.indexOf(i) === -1;
@@ -1727,6 +1741,7 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
       var antes = slotDesc(s);
       var upd = { date: e.date, start: e.start, end: e.end, cap: cap };
       if (s.type === "extrarutina") upd.price = price;
+      if (NOTE_TYPES.indexOf(s.type) !== -1) upd.note = String(e.note || "").trim().slice(0, 500);
       await state.db.doc("slots/" + s.id).update(upd);
       logAudit(state.session + " editó el turno: " + antes + " → " + e.date + " " + e.start + "–" + e.end + ", cupo " + cap + (s.type === "extrarutina" ? ", cobro " + money(price) : ""));
       state.editing = null;
@@ -1744,6 +1759,7 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
       h("div", { class: "field" }, h("label", { class: "label", for: "te" + n }, "Hasta"), h("input", { type: "time", id: "te" + n, "data-k": "end", value: end })),
       h("div", { class: "field" }, h("label", { class: "label", for: "tc" + n }, "Cupo"), h("input", { type: "number", id: "tc" + n, "data-k": "cap", min: "1", max: "200", value: String(cap) })),
       h("div", { class: "field pricef", hidden: state.type === "extrarutina" ? null : true }, h("label", { class: "label", for: "tp" + n }, "Cobro del turno ($)"), h("input", { type: "number", id: "tp" + n, "data-k": "price", min: "0", step: "0.01", inputmode: "decimal", placeholder: "0" })),
+      h("div", { class: "field notef", hidden: NOTE_TYPES.indexOf(state.type) !== -1 ? null : true }, h("label", { class: "label", for: "tn" + n }, "Anotación (la ven todos)"), h("textarea", { id: "tn" + n, "data-k": "note", maxlength: "500", rows: "2", placeholder: "Opcional" })),
       del));
     return row;
   }
@@ -1762,7 +1778,7 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
     $("trows").querySelectorAll(".trow").forEach(function (r) {
       var start = r.querySelector('[data-k="start"]').value, end = r.querySelector('[data-k="end"]').value, cap = parseInt(r.querySelector('[data-k="cap"]').value, 10);
       var pv = r.querySelector('[data-k="price"]').value, price = pv === "" ? 0 : parseFloat(String(pv).replace(",", "."));
-      if (!start || !end || end === start || !cap || cap < 1 || isNaN(price) || price < 0) ok = false; else ranges.push({ start: start, end: end, cap: Math.min(200, cap), price: Math.round(price * 100) / 100 });
+      if (!start || !end || end === start || !cap || cap < 1 || isNaN(price) || price < 0) ok = false; else ranges.push({ start: start, end: end, cap: Math.min(200, cap), price: Math.round(price * 100) / 100, note: String(r.querySelector('[data-k="note"]').value || "").trim().slice(0, 500) });
     });
     if (!ok || !ranges.length) return toast("Revisá los datos: el inicio y el fin no pueden ser iguales, el cupo tiene que ser de al menos 1 y el cobro no puede ser negativo.");
     $("addslots").disabled = true;
@@ -1775,8 +1791,9 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
           var id = newId(type, venue, date, r.start, r.end);
           var doc = { type: type, venue: venue, date: date, start: r.start, end: r.end, cap: r.cap, manual: [] };
           if (type === "extrarutina") doc.price = r.price;
+          if (NOTE_TYPES.indexOf(type) !== -1) doc.note = r.note;
           await state.db.doc("slots/" + id).set(doc);
-          state.slots.push(Object.assign({ id: id, price: doc.price || 0 }, doc));
+          state.slots.push(Object.assign({ id: id, price: doc.price || 0, note: doc.note || "" }, doc));
           made++;
         }
       }
@@ -1801,8 +1818,9 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
         var id = newId(type, venue, date, s.start, s.end);
         var cdoc = { type: type, venue: venue, date: date, start: s.start, end: s.end, cap: s.cap, manual: [] };
         if (type === "extrarutina") cdoc.price = s.price || 0;
+        if (NOTE_TYPES.indexOf(type) !== -1) cdoc.note = s.note || "";
         await state.db.doc("slots/" + id).set(cdoc);
-        state.slots.push(Object.assign({ id: id, price: cdoc.price || 0 }, cdoc));
+        state.slots.push(Object.assign({ id: id, price: cdoc.price || 0, note: cdoc.note || "" }, cdoc));
         made++;
       }
       if (made) logAudit(state.session + " copió " + made + " turnos de " + typeTitle(type) + " · " + venueName(venue) + " a la semana siguiente");
@@ -1990,7 +2008,7 @@ img.receipt { display: block; max-width: 100%; max-height: 320px; border: 1.5px 
     listen(db.collection("slots"), function (snap) {
       state.slots = snap.docs.map(function (d) {
         var x = d.data() || {};
-        return { id: d.id, type: x.type || "rutina", venue: x.venue, date: x.date, start: x.start, end: x.end, cap: Number(x.cap) || 1, price: Number(x.price) || 0, manual: Array.isArray(x.manual) ? x.manual : [] };
+        return { id: d.id, type: x.type || "rutina", venue: x.venue, date: x.date, start: x.start, end: x.end, cap: Number(x.cap) || 1, price: Number(x.price) || 0, note: typeof x.note === "string" ? x.note : "", manual: Array.isArray(x.manual) ? x.manual : [] };
       });
       if (!snap.metadata.fromCache) { clearTimeout(timer); state.unreachable = false; }
       state.loaded = true; render(); syncReminders();
